@@ -489,6 +489,24 @@ BB_OAUTH_CLIENT_ID=dev make release-dry-run
 
 ## Changelog
 
+### v2.2.1 (2026-12-03)
+
+**Bitbucket Cloud moved Git over SSH to `ssh.bitbucket.org`.**
+
+`bb` now understands the new hostname, so repository context resolves again for repos cloned with it — previously every such repo failed with `no workspace found`. `bb repo clone --ssh` and `bb repo view` report clone URLs on the new host, and SSH clones work again (the clone URL validator used to reject Git's scp-like `git@host:path` syntax).
+
+**Action needed:** Bitbucket refuses SSH connections to `bitbucket.org` after **December 10, 2026**, and brownouts blocking the old host are already running. Update existing clones with:
+
+```bash
+git remote set-url origin git@ssh.bitbucket.org:<workspace>/<repo>.git
+```
+
+HTTPS remotes are unaffected — they stay on `bitbucket.org`.
+
+See [CHANGELOG.md](CHANGELOG.md) for full details.
+
+---
+
 ### v2.2.0 (2026-06-14)
 
 Top 10 missing features wave: `bb pr checks`, `bb search`, enhanced `bb status`, PR comment subgroup (`add`/`list`/`reply`), `bb pr unapprove`/`review`, `bb browse`, `bb config`, `bb alias`, `bb variable`, `bb deploy-key`, and `bb ssh-key`.
