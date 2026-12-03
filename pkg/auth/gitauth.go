@@ -4,26 +4,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 )
-
-// askPassScript is the helper git calls to obtain HTTPS credentials.
-//
-// Git runs GIT_ASKPASS with a prompt describing what it wants ("Username
-// for 'https://bitbucket.org': " or "Password for ..."), so the helper
-// answers with the matching credential. The credentials themselves are
-// passed through the environment, never through the command line.
-//
-// The prompt is matched on its leading word because git embeds the account
-// name in the password prompt — "Password for 'https://user@bitbucket.org':"
-// — so an account name that happens to contain "username" must not be
-// mistaken for a username prompt.
-const askPassScript = `#!/bin/sh
-case "$1" in
-  Username*) printf '%s' "$BB_GIT_USERNAME" ;;
-  *) printf '%s' "$BB_GIT_PASSWORD" ;;
-esac
-`
 
 // CloneCredentials returns the username and password git should use for an
 // HTTPS clone of Bitbucket Cloud.
@@ -74,32 +55,33 @@ func CloneCredentials() (username, password string) {
 // .git/config — where a credential-bearing URL would leave the access token
 // in plaintext.
 //
-// It returns a cleanup function that removes the temporary askpass helper.
+// The bb binary itself is installed as git's askpass helper: git runs it
+// with the prompt as its only argument and reads the credential from its
+// standard output. Using the binary rather than a generated helper script
+// keeps the mechanism identical on every platform — a "#!/bin/sh" script is
+// not executable on Windows unless a POSIX shell happens to be on PATH, and
+// git resolves a shebang to the interpreter's base name and looks that up on
+// PATH.
+//
 // When no credentials are available the command is left untouched and git
 // falls back to its normal prompting behaviour.
-func PrepareGitClone(cmd *exec.Cmd) (func(), error) {
+func PrepareGitClone(cmd *exec.Cmd) error {
 	username, password := CloneCredentials()
 	if username == "" || password == "" {
-		return func() {}, nil
+		return nil
 	}
 
-	dir, err := os.MkdirTemp("", "bb-askpass-")
+	self, err := os.Executable()
 	if err != nil {
-		return func() {}, fmt.Errorf("creating askpass helper: %w", err)
-	}
-	cleanup := func() { _ = os.RemoveAll(dir) }
-
-	script := filepath.Join(dir, "askpass.sh")
-	if err := os.WriteFile(script, []byte(askPassScript), 0700); err != nil {
-		cleanup()
-		return func() {}, fmt.Errorf("writing askpass helper: %w", err)
+		return fmt.Errorf("locating the bb executable to use as git's askpass helper: %w", err)
 	}
 
 	cmd.Env = append(os.Environ(),
-		"GIT_ASKPASS="+script,
+		"GIT_ASKPASS="+self,
 		"GIT_TERMINAL_PROMPT=0",
-		"BB_GIT_USERNAME="+username,
-		"BB_GIT_PASSWORD="+password,
+		AskPassEnvVar+"=1",
+		UsernameEnvVar+"="+username,
+		PasswordEnvVar+"="+password,
 	)
-	return cleanup, nil
+	return nil
 }

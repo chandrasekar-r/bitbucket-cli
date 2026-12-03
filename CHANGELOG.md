@@ -6,6 +6,10 @@ All notable changes to `bb` are documented here. Dates are UTC. Versions follow 
 
 ## [Unreleased]
 
+### Fixed
+
+- **Authenticated HTTPS clones work on Windows.** `bb repo clone` handed credentials to git through a generated `#!/bin/sh` askpass helper. Git for Windows reduces a shebang to the interpreter's base name and then looks *that* name up on `PATH` — and a default Git for Windows install puts only `Git\cmd` on `PATH`, while `sh.exe` lives in `Git\bin` and `Git\usr\bin`, which are not on it. The helper could therefore not be executed, and the clone failed to authenticate outside Git Bash. The `bb` binary now serves as its own askpass helper, so the mechanism behaves identically on every platform. The access token still never reaches git's command line or the cloned repository's `.git/config`.
+
 ---
 
 ## [2.2.2] — 2026-12-03

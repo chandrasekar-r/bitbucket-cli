@@ -4,20 +4,44 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
 
+// TestMain lets the test binary act as git's askpass helper, exactly like the
+// real bb binary does, so the end-to-end test can drive the real protocol
+// with the real git.
+func TestMain(m *testing.M) {
+	if IsAskPassHelper() {
+		os.Exit(RunAskPass(os.Args[1:]))
+	}
+	os.Exit(m.Run())
+}
+
 // fakeGit installs a `git` executable on PATH that records its argv and
 // environment, so a test can assert what the real git would have seen.
+//
+// The helper has to be a batch file on Windows: a shell script with a shebang
+// cannot be executed there directly.
 func fakeGit(t *testing.T) (dir, argvFile, envFile string) {
 	t.Helper()
 	dir = t.TempDir()
 	argvFile = filepath.Join(dir, "argv.txt")
 	envFile = filepath.Join(dir, "env.txt")
 
-	script := "#!/bin/sh\nprintf '%s\\n' \"$@\" > " + argvFile + "\nenv > " + envFile + "\n"
-	gitPath := filepath.Join(dir, "git")
+	name := "git"
+	var script string
+	if runtime.GOOS == "windows" {
+		name = "git.bat"
+		script = "@echo off\r\n" +
+			"echo %* > \"" + argvFile + "\"\r\n" +
+			"set > \"" + envFile + "\"\r\n"
+	} else {
+		script = "#!/bin/sh\nprintf '%s\\n' \"$@\" > " + argvFile + "\nenv > " + envFile + "\n"
+	}
+
+	gitPath := filepath.Join(dir, name)
 	if err := os.WriteFile(gitPath, []byte(script), 0700); err != nil {
 		t.Fatalf("writing fake git: %v", err)
 	}
@@ -37,11 +61,9 @@ func TestPrepareGitClone_NoCredentialsInArgv(t *testing.T) {
 
 	url := "https://bitbucket.org/myws/my-repo.git"
 	cmd := exec.Command("git", "clone", "--", url)
-	cleanup, err := PrepareGitClone(cmd)
-	if err != nil {
+	if err := PrepareGitClone(cmd); err != nil {
 		t.Fatalf("PrepareGitClone: %v", err)
 	}
-	defer cleanup()
 
 	if err := cmd.Run(); err != nil {
 		t.Fatalf("running fake git: %v", err)
@@ -75,17 +97,60 @@ func TestPrepareGitClone_NoCredentialsInArgv(t *testing.T) {
 	}
 }
 
-// TestAskPassScript checks that the helper answers git's prompts correctly.
+// TestPrepareGitClone_UsesBinaryAsAskpass checks that the askpass helper is
+// the bb binary itself.
+//
+// A generated "#!/bin/sh" helper cannot be executed on Windows unless a
+// POSIX shell happens to be on PATH — git resolves a shebang to the
+// interpreter's base name and looks that up on PATH — so the helper must be
+// a native executable instead.
+func TestPrepareGitClone_UsesBinaryAsAskpass(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("BITBUCKET_USERNAME", "jane")
+	t.Setenv("BITBUCKET_TOKEN", "SECRET-TOKEN-123")
+
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatalf("locating the test binary: %v", err)
+	}
+
+	cmd := exec.Command("git", "clone", "--", "https://bitbucket.org/myws/my-repo.git")
+	if err := PrepareGitClone(cmd); err != nil {
+		t.Fatalf("PrepareGitClone: %v", err)
+	}
+
+	var askpass string
+	var username, password string
+	for _, kv := range cmd.Env {
+		switch {
+		case strings.HasPrefix(kv, "GIT_ASKPASS="):
+			askpass = strings.TrimPrefix(kv, "GIT_ASKPASS=")
+		case strings.HasPrefix(kv, UsernameEnvVar+"="):
+			username = strings.TrimPrefix(kv, UsernameEnvVar+"=")
+		case strings.HasPrefix(kv, PasswordEnvVar+"="):
+			password = strings.TrimPrefix(kv, PasswordEnvVar+"=")
+		}
+	}
+
+	if askpass != self {
+		t.Errorf("GIT_ASKPASS = %q, want the bb binary %q", askpass, self)
+	}
+	if username != "jane" {
+		t.Errorf("username = %q, want %q", username, "jane")
+	}
+	if password != "SECRET-TOKEN-123" {
+		t.Errorf("password = %q, want the access token", password)
+	}
+}
+
+// TestAskPassAnswer checks that the helper answers git's prompts correctly.
 //
 // The password prompt embeds the account name — "Password for
 // 'https://jane.username@bitbucket.org': " — so matching on anything but the
 // leading word would hand the username to git as the password.
-func TestAskPassScript(t *testing.T) {
-	dir := t.TempDir()
-	script := filepath.Join(dir, "askpass.sh")
-	if err := os.WriteFile(script, []byte(askPassScript), 0700); err != nil {
-		t.Fatalf("writing askpass script: %v", err)
-	}
+func TestAskPassAnswer(t *testing.T) {
+	t.Setenv(UsernameEnvVar, "the-user")
+	t.Setenv(PasswordEnvVar, "the-password")
 
 	cases := []struct {
 		name   string
@@ -111,17 +176,8 @@ func TestAskPassScript(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			cmd := exec.Command("sh", script, tc.prompt)
-			cmd.Env = append(os.Environ(),
-				"BB_GIT_USERNAME=the-user",
-				"BB_GIT_PASSWORD=the-password",
-			)
-			out, err := cmd.Output()
-			if err != nil {
-				t.Fatalf("running askpass helper: %v", err)
-			}
-			if string(out) != tc.want {
-				t.Errorf("askpass answered %q, want %q", out, tc.want)
+			if got := AskPassAnswer(tc.prompt); got != tc.want {
+				t.Errorf("askpass answered %q, want %q", got, tc.want)
 			}
 		})
 	}
@@ -136,44 +192,60 @@ func TestPrepareGitClone_NoCredentials(t *testing.T) {
 	t.Setenv("BITBUCKET_TOKEN", "")
 
 	cmd := exec.Command("git", "clone", "--", "git@ssh.bitbucket.org:myws/my-repo.git")
-	cleanup, err := PrepareGitClone(cmd)
-	if err != nil {
+	if err := PrepareGitClone(cmd); err != nil {
 		t.Fatalf("PrepareGitClone: %v", err)
 	}
-	defer cleanup()
 
 	if cmd.Env != nil {
 		t.Errorf("expected the command environment to be untouched, got %v", cmd.Env)
 	}
 }
 
-// TestPrepareGitClone_Cleanup verifies the temporary helper is removed.
-func TestPrepareGitClone_Cleanup(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("BITBUCKET_USERNAME", "jane")
-	t.Setenv("BITBUCKET_TOKEN", "SECRET-TOKEN-123")
-
-	cmd := exec.Command("git", "clone", "--", "https://bitbucket.org/myws/my-repo.git")
-	cleanup, err := PrepareGitClone(cmd)
+// TestGitAskPass_EndToEnd drives the real git through the real askpass
+// protocol: git asks the helper for a username and for a password, and the
+// helper has to answer both.
+//
+// This is the check that matters on Windows, where a generated shell script
+// is not executable unless a POSIX shell happens to be on PATH. The test
+// binary impersonates the bb binary here (see TestMain), so the helper under
+// test is the same code path the shipped binary uses.
+func TestGitAskPass_EndToEnd(t *testing.T) {
+	gitPath, err := exec.LookPath("git")
 	if err != nil {
-		t.Fatalf("PrepareGitClone: %v", err)
+		t.Skip("git is not installed")
 	}
 
-	var scriptPath string
-	for _, kv := range cmd.Env {
-		if strings.HasPrefix(kv, "GIT_ASKPASS=") {
-			scriptPath = strings.TrimPrefix(kv, "GIT_ASKPASS=")
-		}
-	}
-	if scriptPath == "" {
-		t.Fatal("GIT_ASKPASS was not set")
-	}
-	if _, err := os.Stat(scriptPath); err != nil {
-		t.Fatalf("askpass helper missing: %v", err)
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatalf("locating the test binary: %v", err)
 	}
 
-	cleanup()
-	if _, err := os.Stat(scriptPath); !os.IsNotExist(err) {
-		t.Errorf("askpass helper was not removed by cleanup")
+	// Isolate git from the user's configuration so that a credential
+	// helper or a stored credential cannot answer the prompt instead.
+	isolated := t.TempDir()
+
+	cmd := exec.Command(gitPath, "-c", "credential.helper=", "credential", "fill")
+	cmd.Stdin = strings.NewReader("protocol=https\nhost=bitbucket.org\n\n")
+	cmd.Env = append(os.Environ(),
+		"GIT_ASKPASS="+self,
+		"GIT_TERMINAL_PROMPT=0",
+		"GIT_CONFIG_GLOBAL="+filepath.Join(isolated, "gitconfig"),
+		"GIT_CONFIG_SYSTEM="+filepath.Join(isolated, "systemconfig"),
+		AskPassEnvVar+"=1",
+		UsernameEnvVar+"=jane",
+		PasswordEnvVar+"=SECRET-TOKEN-123",
+	)
+
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git credential fill: %v\n%s", err, out)
+	}
+
+	got := string(out)
+	if !strings.Contains(got, "username=jane") {
+		t.Errorf("git did not receive the username:\n%s", got)
+	}
+	if !strings.Contains(got, "password=SECRET-TOKEN-123") {
+		t.Errorf("git did not receive the password:\n%s", got)
 	}
 }

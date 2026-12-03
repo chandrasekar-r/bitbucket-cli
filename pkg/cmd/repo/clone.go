@@ -93,11 +93,9 @@ func newCmdClone(f *cmdutil.Factory) *cobra.Command {
 			// Supply credentials through GIT_ASKPASS so the token never
 			// reaches git's command line or the clone's .git/config.
 			gitCmd := exec.Command("git", gitArgs...)
-			cleanup, err := bbauth.PrepareGitClone(gitCmd)
-			if err != nil {
+			if err := bbauth.PrepareGitClone(gitCmd); err != nil {
 				return err
 			}
-			defer cleanup()
 
 			gitCmd.Stdout = os.Stdout
 			gitCmd.Stderr = os.Stderr
