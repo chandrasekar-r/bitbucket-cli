@@ -163,6 +163,9 @@ bb branch tidy
 | `bb repo rename <workspace/repo> <new>` | Rename a repository                |
 | `bb repo browse [workspace/repo]`       | Open in browser                    |
 
+`bb repo clone` uses HTTPS by default — pass `--ssh` to clone over SSH. Git over SSH runs on
+`ssh.bitbucket.org`; Bitbucket retired the old `bitbucket.org` SSH host.
+
 ### Branches
 
 | Command                        | Description                                               |

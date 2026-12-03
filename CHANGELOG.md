@@ -8,6 +8,28 @@ All notable changes to `bb` are documented here. Dates are UTC. Versions follow 
 
 ---
 
+## [2.2.1] — 2026-12-03
+
+### Fixed
+
+- **Bitbucket Cloud moved Git over SSH to `ssh.bitbucket.org`.** `bb` now understands the new hostname, and rewrites any clone URL that still points at the legacy `bitbucket.org` SSH host.
+  - Workspace and repository are resolved from `git@ssh.bitbucket.org:workspace/repo.git` and `ssh://git@ssh.bitbucket.org/workspace/repo.git` remotes. Before this fix, every repo cloned with the new hostname failed with `no workspace found`.
+  - `bb repo clone --ssh` and `bb repo view` report clone URLs on `ssh.bitbucket.org`.
+  - Legacy `git@bitbucket.org:...` remotes keep working, so existing clones are not broken.
+- **`bb repo clone --ssh` works again.** The clone URL validator rejected Git's scp-like SSH syntax (`git@host:path`), so every SSH clone failed with `invalid clone URL "...": first path segment in URL cannot contain colon`. The scheme allowlist still rejects unsafe schemes such as `ext::` and `file://`.
+
+### Upgrade notes
+
+Bitbucket refuses SSH connections to `bitbucket.org` after **December 10, 2026**, and brownouts that temporarily block the old host are already running. Point existing clones at the new host:
+
+```bash
+git remote set-url origin git@ssh.bitbucket.org:<workspace>/<repo>.git
+```
+
+HTTPS remotes are unaffected — they stay on `bitbucket.org`.
+
+---
+
 ## [2.2.0] — 2026-06-14
 
 ### New commands

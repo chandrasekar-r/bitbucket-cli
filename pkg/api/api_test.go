@@ -106,8 +106,39 @@ func TestGetRepo(t *testing.T) {
 	if got := repo.CloneURL("https"); got != "https://bitbucket.org/myws/my-repo.git" {
 		t.Errorf("HTTPS clone URL: got %q", got)
 	}
-	if got := repo.CloneURL("ssh"); got != "git@bitbucket.org:myws/my-repo.git" {
+	// The API may still return the legacy bitbucket.org SSH host; it is
+	// normalized to ssh.bitbucket.org, which is the only host Bitbucket
+	// serves Git over SSH on after December 10, 2026.
+	if got := repo.CloneURL("ssh"); got != "git@ssh.bitbucket.org:myws/my-repo.git" {
 		t.Errorf("SSH clone URL: got %q", got)
+	}
+}
+
+// TestGetRepo_SSHCloneURLCurrentHost verifies an SSH clone link that already
+// points at ssh.bitbucket.org is passed through unchanged.
+func TestGetRepo_SSHCloneURLCurrentHost(t *testing.T) {
+	client, _ := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		encodeJSON(t, w, map[string]interface{}{
+			"slug":      "my-repo",
+			"full_name": "myws/my-repo",
+			"links": map[string]interface{}{
+				"clone": []map[string]string{
+					{"name": "https", "href": "https://bitbucket.org/myws/my-repo.git"},
+					{"name": "ssh", "href": "git@ssh.bitbucket.org:myws/my-repo.git"},
+				},
+			},
+		})
+	}))
+
+	repo, err := client.GetRepo("myws", "my-repo")
+	if err != nil {
+		t.Fatalf("GetRepo: %v", err)
+	}
+	if got := repo.CloneURL("ssh"); got != "git@ssh.bitbucket.org:myws/my-repo.git" {
+		t.Errorf("SSH clone URL: got %q", got)
+	}
+	if got := repo.CloneURL("https"); got != "https://bitbucket.org/myws/my-repo.git" {
+		t.Errorf("HTTPS clone URL: got %q", got)
 	}
 }
 

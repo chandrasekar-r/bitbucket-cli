@@ -131,7 +131,8 @@ func TestSnippetCloneURL(t *testing.T) {
 	if got := s.CloneURL("https"); got != "https://bitbucket.org/ws/abc123" {
 		t.Errorf("HTTPS clone URL: got %q", got)
 	}
-	if got := s.CloneURL("ssh"); got != "git@bitbucket.org:ws/abc123" {
+	// The legacy SSH host is normalized to ssh.bitbucket.org.
+	if got := s.CloneURL("ssh"); got != "git@ssh.bitbucket.org:ws/abc123" {
 		t.Errorf("SSH clone URL: got %q", got)
 	}
 	if got := s.CloneURL("unknown"); got != "" {

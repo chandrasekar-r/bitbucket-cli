@@ -10,6 +10,7 @@ import (
 	"github.com/chandrasekar-r/bitbucket-cli/pkg/api"
 	bbauth "github.com/chandrasekar-r/bitbucket-cli/pkg/auth"
 	"github.com/chandrasekar-r/bitbucket-cli/pkg/cmdutil"
+	"github.com/chandrasekar-r/bitbucket-cli/pkg/sshurl"
 	"github.com/spf13/cobra"
 )
 
@@ -27,6 +28,13 @@ var allowedCloneSchemes = map[string]bool{
 func validateCloneURL(rawURL string) error {
 	if strings.HasPrefix(rawURL, "-") {
 		return fmt.Errorf("clone URL must not begin with '-': %q", rawURL)
+	}
+	// Git's scp-like syntax (`git@host:path`) carries no URL scheme — git
+	// itself treats it as SSH — so it is safe to pass to git. The `user@`
+	// part also rules out URLs with an explicit (and potentially unsafe)
+	// scheme such as `ext::git-remote-ext`.
+	if sshurl.IsSCPLike(rawURL) {
+		return nil
 	}
 	parsed, err := url.Parse(rawURL)
 	if err != nil {

@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/chandrasekar-r/bitbucket-cli/pkg/sshurl"
 )
 
 // Snippet represents a Bitbucket Cloud snippet.
@@ -38,9 +40,16 @@ func (s *Snippet) FileCount() int {
 }
 
 // CloneURL returns the clone URL for the given protocol ("https" or "ssh").
+//
+// SSH clone URLs are normalized to Bitbucket's current SSH host
+// (ssh.bitbucket.org). The legacy bitbucket.org SSH host is refused by
+// Bitbucket after December 10, 2026.
 func (s *Snippet) CloneURL(protocol string) string {
 	for _, c := range s.Links.Clone {
 		if strings.EqualFold(c.Name, protocol) {
+			if strings.EqualFold(protocol, "ssh") {
+				return sshurl.Normalize(c.Href)
+			}
 			return c.Href
 		}
 	}
