@@ -212,6 +212,11 @@ func TestPrepareGitClone_NoCredentials(t *testing.T) {
 func TestGitAskPass_EndToEnd(t *testing.T) {
 	gitPath, err := exec.LookPath("git")
 	if err != nil {
+		// On CI the test must actually run: a green job that silently
+		// skipped it would prove nothing about the Windows clone path.
+		if os.Getenv("CI") != "" {
+			t.Fatalf("git is required for this test: %v", err)
+		}
 		t.Skip("git is not installed")
 	}
 
