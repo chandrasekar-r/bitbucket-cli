@@ -72,8 +72,8 @@ func newCmdCreate(f *cmdutil.Factory) *cobra.Command {
 
 			active := !inactive
 			input := api.WebhookInput{
-				URL:         url,
-				Description: description,
+				URL:         &url,
+				Description: &description,
 				Events:      parsedEvents,
 				Active:      &active,
 			}

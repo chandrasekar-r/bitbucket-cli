@@ -70,7 +70,7 @@ func NewCmdBrowse(f *cmdutil.Factory) *cobra.Command {
 			case commits:
 				target = base + "/commits/"
 			case branch != "":
-				target = base + "/src/" + branch
+				target = base + "/src/" + browser.EscapePath(branch)
 			default:
 				target = base
 			}

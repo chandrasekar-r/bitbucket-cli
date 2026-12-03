@@ -3,6 +3,7 @@ package pr
 import (
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 
 	"github.com/chandrasekar-r/bitbucket-cli/pkg/api"
@@ -54,10 +55,9 @@ Request-changes removes any existing approval and posts a comment prefixed with 
 				return nil
 			}
 
-			if err := client.RemoveApproval(workspace, slug, id); err != nil {
-				return fmt.Errorf("removing approval: %w", err)
-			}
-
+			// The body is resolved first: removing the approval before the
+			// review comment is ready would silently destroy the approval
+			// whenever the comment could not be posted.
 			if body == "" {
 				if !f.IOStreams.IsStdoutTTY() {
 					return &cmdutil.FlagError{Err: errors.New("--body is required with --request-changes in non-interactive mode")}
@@ -73,6 +73,16 @@ Request-changes removes any existing approval and posts a comment prefixed with 
 			}
 			if !strings.HasPrefix(body, requestChangesPrefix) {
 				body = requestChangesPrefix + body
+			}
+
+			// Removing an approval that does not exist is not an error:
+			// requesting changes on a PR you have not approved is the
+			// normal case.
+			if err := client.RemoveApproval(workspace, slug, id); err != nil {
+				var httpErr *api.HTTPError
+				if !errors.As(err, &httpErr) || httpErr.StatusCode != http.StatusNotFound {
+					return fmt.Errorf("removing approval: %w", err)
+				}
 			}
 			if err := client.AddPRComment(workspace, slug, id, body); err != nil {
 				return fmt.Errorf("posting review comment: %w", err)

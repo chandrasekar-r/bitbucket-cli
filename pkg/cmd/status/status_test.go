@@ -37,24 +37,15 @@ func TestIsReviewerPending(t *testing.T) {
 		{
 			name: "reviewer who has not approved",
 			pr: api.PullRequest{
-				Reviewers: []struct {
-					DisplayName string `json:"display_name"`
-					Username    string `json:"username"`
-				}{
+				Reviewers: []api.Account{
 					{Username: "alice"},
 				},
 				Participants: []struct {
-					User struct {
-						DisplayName string `json:"display_name"`
-						Username    string `json:"username"`
-					} `json:"user"`
-					Role     string `json:"role"`
-					Approved bool   `json:"approved"`
+					User     api.Account `json:"user"`
+					Role     string      `json:"role"`
+					Approved bool        `json:"approved"`
 				}{
-					{User: struct {
-						DisplayName string `json:"display_name"`
-						Username    string `json:"username"`
-					}{Username: "alice"}, Approved: false},
+					{User: api.Account{Username: "alice"}, Approved: false},
 				},
 			},
 			username: "alice",
@@ -63,24 +54,15 @@ func TestIsReviewerPending(t *testing.T) {
 		{
 			name: "reviewer who has approved",
 			pr: api.PullRequest{
-				Reviewers: []struct {
-					DisplayName string `json:"display_name"`
-					Username    string `json:"username"`
-				}{
+				Reviewers: []api.Account{
 					{Username: "alice"},
 				},
 				Participants: []struct {
-					User struct {
-						DisplayName string `json:"display_name"`
-						Username    string `json:"username"`
-					} `json:"user"`
-					Role     string `json:"role"`
-					Approved bool   `json:"approved"`
+					User     api.Account `json:"user"`
+					Role     string      `json:"role"`
+					Approved bool        `json:"approved"`
 				}{
-					{User: struct {
-						DisplayName string `json:"display_name"`
-						Username    string `json:"username"`
-					}{Username: "alice"}, Approved: true},
+					{User: api.Account{Username: "alice"}, Approved: true},
 				},
 			},
 			username: "alice",
@@ -89,10 +71,7 @@ func TestIsReviewerPending(t *testing.T) {
 		{
 			name: "not a reviewer",
 			pr: api.PullRequest{
-				Reviewers: []struct {
-					DisplayName string `json:"display_name"`
-					Username    string `json:"username"`
-				}{
+				Reviewers: []api.Account{
 					{Username: "bob"},
 				},
 			},

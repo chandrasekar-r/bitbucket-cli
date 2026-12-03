@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -17,6 +18,11 @@ const (
 type Client struct {
 	http    *http.Client
 	baseURL string
+
+	// Headers are added to every request the client makes. They are used by
+	// `bb api --paginate`, where the extra headers have to survive every
+	// page request.
+	Headers map[string]string
 }
 
 // New creates an API Client using the provided http.Client (which should have
@@ -49,6 +55,9 @@ func (c *Client) GetRaw(path string, extraHeaders map[string]string) (*http.Resp
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", userAgent)
 	for k, v := range extraHeaders {
+		req.Header.Set(k, v)
+	}
+	for k, v := range c.Headers {
 		req.Header.Set(k, v)
 	}
 	return c.http.Do(req)
@@ -91,14 +100,22 @@ func (c *Client) Delete(path string) error {
 }
 
 func (c *Client) do(method, path string, body any) (*http.Response, error) {
+	// The body is buffered rather than streamed through an io.Pipe: the retry
+	// transport re-sends the request when Bitbucket answers 429, and a pipe
+	// reader can only be consumed once — the retry would fail with
+	// "io: read/write on closed pipe" instead of the rate-limit error.
+	var bodyBytes []byte
+	if body != nil {
+		var err error
+		bodyBytes, err = json.Marshal(body)
+		if err != nil {
+			return nil, fmt.Errorf("marshaling request body: %w", err)
+		}
+	}
+
 	var bodyReader io.Reader
 	if body != nil {
-		pr, pw := io.Pipe()
-		go func() {
-			enc := json.NewEncoder(pw)
-			pw.CloseWithError(enc.Encode(body))
-		}()
-		bodyReader = pr
+		bodyReader = bytes.NewReader(bodyBytes)
 	}
 
 	req, err := http.NewRequest(method, c.baseURL+path, bodyReader)
@@ -109,6 +126,9 @@ func (c *Client) do(method, path string, body any) (*http.Response, error) {
 	req.Header.Set("User-Agent", userAgent)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	for k, v := range c.Headers {
+		req.Header.Set(k, v)
 	}
 
 	resp, err := c.http.Do(req)
@@ -175,6 +195,15 @@ func (t *retryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	backoff := 2 * time.Second
 
 	for attempt := 0; attempt <= t.maxRetry; attempt++ {
+		if attempt > 0 && req.GetBody != nil {
+			// The previous attempt consumed (and closed) the body. Restore it
+			// so the request can actually be re-sent.
+			body, bErr := req.GetBody()
+			if bErr != nil {
+				return nil, bErr
+			}
+			req.Body = body
+		}
 		resp, err = t.base.RoundTrip(req)
 		if err != nil || resp.StatusCode != http.StatusTooManyRequests {
 			return resp, err

@@ -133,13 +133,18 @@ func runBatch(opts *BatchOptions) error {
 
 	// Print results in order.
 	ios := opts.IO.IOStreams
+	var failed []string
 	for _, r := range results {
 		header := fmt.Sprintf("── %s/%s ", ws, r.slug)
 		header += strings.Repeat("─", max(0, 60-len(header)))
 		fmt.Fprintln(ios.Out, header)
 
 		if r.err != nil {
-			fmt.Fprintf(ios.ErrOut, "  error: %s\n", r.err)
+			// The error is printed inline so it stays attached to the
+			// repository it belongs to, and so the report reads the same
+			// whether stdout and stderr are redirected separately.
+			fmt.Fprintf(ios.Out, "  error: %s\n", r.err)
+			failed = append(failed, r.slug)
 		}
 		if r.output != "" {
 			fmt.Fprint(ios.Out, r.output)
@@ -149,6 +154,11 @@ func runBatch(opts *BatchOptions) error {
 		}
 	}
 
+	// A batch run that failed must not report success: CI scripts gate on
+	// the exit status.
+	if len(failed) > 0 {
+		return fmt.Errorf("%d of %d repositories failed: %s", len(failed), len(results), strings.Join(failed, ", "))
+	}
 	return nil
 }
 

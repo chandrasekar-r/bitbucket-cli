@@ -29,20 +29,11 @@ func newCmdList(f *cmdutil.Factory) *cobra.Command {
 			}
 			client := api.New(httpClient, f.BaseURL)
 
-			pipelines, err := client.ListPipelines(workspace, slug, limit)
+			// The branch filter is applied by the API client while paging,
+			// so the limit counts the runs that match the branch.
+			pipelines, err := client.ListPipelinesByBranch(workspace, slug, branch, limit)
 			if err != nil {
 				return err
-			}
-
-			// Filter by branch if specified
-			if branch != "" {
-				filtered := pipelines[:0]
-				for _, p := range pipelines {
-					if p.Target.RefName == branch {
-						filtered = append(filtered, p)
-					}
-				}
-				pipelines = filtered
 			}
 
 			if jsonOpts.Enabled() {

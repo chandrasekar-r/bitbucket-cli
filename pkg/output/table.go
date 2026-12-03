@@ -43,7 +43,10 @@ func (t *Table) AddRow(cols ...string) {
 // Render writes all headers and rows to the underlying writer.
 func (t *Table) Render() error {
 	if len(t.headers) > 0 {
-		headers := t.headers
+		// Copy before applying ANSI codes: writing into t.headers directly
+		// would wrap the headers again on every subsequent render.
+		headers := make([]string, len(t.headers))
+		copy(headers, t.headers)
 		if t.color {
 			for i, h := range headers {
 				headers[i] = bold(h)

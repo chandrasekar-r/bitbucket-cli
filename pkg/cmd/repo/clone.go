@@ -83,20 +83,22 @@ func newCmdClone(f *cmdutil.Factory) *cobra.Command {
 				return err
 			}
 
-			// Inject stored credentials into HTTPS URL so git doesn't prompt for a password.
-			// Bitbucket format: https://x-token-auth:{token}@bitbucket.org/...
-			cloneURL, err = bbauth.InjectCloneAuth(cloneURL)
-			if err != nil {
-				return err
-			}
-
 			gitArgs := []string{"clone", "--", cloneURL}
 			if len(args) == 2 {
 				gitArgs = append(gitArgs, args[1])
 			}
 
 			fmt.Fprintf(f.IOStreams.Out, "Cloning %s/%s...\n", workspace, slug)
+
+			// Supply credentials through GIT_ASKPASS so the token never
+			// reaches git's command line or the clone's .git/config.
 			gitCmd := exec.Command("git", gitArgs...)
+			cleanup, err := bbauth.PrepareGitClone(gitCmd)
+			if err != nil {
+				return err
+			}
+			defer cleanup()
+
 			gitCmd.Stdout = os.Stdout
 			gitCmd.Stderr = os.Stderr
 			return gitCmd.Run()

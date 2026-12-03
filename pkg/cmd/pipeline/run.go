@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"errors"
 	"fmt"
 	"os/exec"
 	"strings"
@@ -21,6 +22,16 @@ func newCmdRun(f *cmdutil.Factory) *cobra.Command {
 			workspace, slug, err := repoCtx(f)
 			if err != nil {
 				return err
+			}
+
+			set := 0
+			for _, v := range []string{branch, tag, commit} {
+				if v != "" {
+					set++
+				}
+			}
+			if set > 1 {
+				return &cmdutil.FlagError{Err: errors.New("--branch, --tag and --commit are mutually exclusive")}
 			}
 
 			// Default to current git branch

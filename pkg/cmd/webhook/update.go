@@ -34,13 +34,16 @@ func newCmdUpdate(f *cmdutil.Factory) *cobra.Command {
 			}
 
 			input := api.WebhookInput{}
-			if url != "" {
-				input.URL = url
+			// The flags are checked with Changed(), not by value, so that an
+			// explicitly empty value ("--description ''") is sent as a clear
+			// instead of being mistaken for "flag not passed".
+			if cmd.Flags().Changed("url") {
+				input.URL = &url
 			}
 			if cmd.Flags().Changed("description") {
-				input.Description = description
+				input.Description = &description
 			}
-			if len(events) > 0 {
+			if cmd.Flags().Changed("event") {
 				input.Events = parseEventFlags(events)
 			}
 			switch {
@@ -52,7 +55,9 @@ func newCmdUpdate(f *cmdutil.Factory) *cobra.Command {
 				input.Active = &f
 			}
 
-			if input.URL == "" && input.Description == "" && input.Events == nil && input.Active == nil {
+			if !cmd.Flags().Changed("url") && !cmd.Flags().Changed("description") &&
+				!cmd.Flags().Changed("event") && !cmd.Flags().Changed("active") &&
+				!cmd.Flags().Changed("inactive") {
 				return errors.New("nothing to update: pass --url, --description, --event, --active, or --inactive")
 			}
 

@@ -25,8 +25,11 @@ type Webhook struct {
 // WebhookInput is the create/update request body.
 // Active is a *bool so we can distinguish "unset" from "explicit false" on update.
 type WebhookInput struct {
-	Description string   `json:"description,omitempty"`
-	URL         string   `json:"url,omitempty"`
+	// Description and URL are pointers so that an explicitly empty value can
+	// clear the field — with omitempty on a plain string an empty value would
+	// be dropped and the field could never be unset.
+	Description *string  `json:"description,omitempty"`
+	URL         *string  `json:"url,omitempty"`
 	Active      *bool    `json:"active,omitempty"`
 	Events      []string `json:"events,omitempty"`
 }

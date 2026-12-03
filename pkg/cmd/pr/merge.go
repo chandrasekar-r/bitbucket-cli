@@ -2,12 +2,23 @@ package pr
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/chandrasekar-r/bitbucket-cli/pkg/api"
 	"github.com/chandrasekar-r/bitbucket-cli/pkg/cmdutil"
 	"github.com/charmbracelet/huh"
 	"github.com/spf13/cobra"
 )
+
+// mergeStrategyNames are the merge strategies Bitbucket Cloud accepts.
+var mergeStrategyNames = []string{"merge_commit", "squash", "fast_forward"}
+
+// validMergeStrategies maps the accepted strategy names to their values.
+var validMergeStrategies = map[string]bool{
+	"merge_commit": true,
+	"squash":       true,
+	"fast_forward": true,
+}
 
 func newCmdMerge(f *cmdutil.Factory) *cobra.Command {
 	var strategy string
@@ -34,6 +45,10 @@ func newCmdMerge(f *cmdutil.Factory) *cobra.Command {
 			}
 
 			// Strategy selection
+			if strategy != "" && !validMergeStrategies[strategy] {
+				return &cmdutil.FlagError{Err: fmt.Errorf("invalid merge strategy %q (valid: %s)",
+					strategy, strings.Join(mergeStrategyNames, ", "))}
+			}
 			if strategy == "" {
 				if !f.IOStreams.IsStdoutTTY() || force {
 					strategy = "merge_commit"

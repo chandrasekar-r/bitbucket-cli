@@ -65,6 +65,10 @@ func NewTokenStoreAt(path string) *TokenStore {
 	return &TokenStore{path: path}
 }
 
+// ErrCorruptTokenStore is returned when the token file exists but cannot be
+// parsed. The file can be repaired by running `bb auth login`.
+var ErrCorruptTokenStore = errors.New("token store is corrupt")
+
 // Load reads all accounts from disk. Returns an empty store if the file
 // doesn't exist yet.
 func (s *TokenStore) Load() (*tokenFile, error) {
@@ -77,7 +81,7 @@ func (s *TokenStore) Load() (*tokenFile, error) {
 	}
 	var tf tokenFile
 	if err := json.Unmarshal(data, &tf); err != nil {
-		return nil, fmt.Errorf("parsing token store: %w", err)
+		return nil, fmt.Errorf("%w: %v", ErrCorruptTokenStore, err)
 	}
 	if tf.Accounts == nil {
 		tf.Accounts = map[string]*Account{}
@@ -127,10 +131,45 @@ func (s *TokenStore) GetActive() (*Account, error) {
 	if err != nil {
 		return nil, err
 	}
-	if tf.ActiveAccount == "" || len(tf.Accounts) == 0 {
+	if len(tf.Accounts) == 0 {
+		return nil, nil
+	}
+	if tf.ActiveAccount == "" {
+		// Legacy stores: the account was filed under an empty name because
+		// the handle was never read from the API, which left the active
+		// account empty as well. A single account filed under the empty key
+		// is unambiguously the active one.
+		//
+		// The empty key is what makes this safe: after a logout the
+		// remaining account has a real name, so the fallback does not
+		// resurrect a session the user just ended.
+		if len(tf.Accounts) == 1 {
+			for name, acc := range tf.Accounts {
+				if name == "" {
+					return acc, nil
+				}
+			}
+		}
 		return nil, nil
 	}
 	acc, ok := tf.Accounts[tf.ActiveAccount]
+	if !ok {
+		return nil, nil
+	}
+	return acc, nil
+}
+
+// GetAccount returns the account stored under username, or nil if there is
+// no such account.
+//
+// Unlike GetActive this does not depend on which account happens to be
+// active, so it is the right way to read back an account after refreshing it.
+func (s *TokenStore) GetAccount(username string) (*Account, error) {
+	tf, err := s.Load()
+	if err != nil {
+		return nil, err
+	}
+	acc, ok := tf.Accounts[username]
 	if !ok {
 		return nil, nil
 	}
@@ -174,16 +213,15 @@ func (s *TokenStore) SetActiveAccount(username string) error {
 }
 
 // RemoveAccount deletes an account by username.
+//
+// Logging out of the active account leaves no account active: picking one of
+// the remaining accounts at random would silently keep the CLI authenticated
+// as an identity the user did not choose.
 func (s *TokenStore) RemoveAccount(username string) error {
 	return s.withLock(func(tf *tokenFile) error {
 		delete(tf.Accounts, username)
 		if tf.ActiveAccount == username {
-			// Pick a remaining account or clear active
 			tf.ActiveAccount = ""
-			for u := range tf.Accounts {
-				tf.ActiveAccount = u
-				break
-			}
 		}
 		return nil
 	})
@@ -192,6 +230,10 @@ func (s *TokenStore) RemoveAccount(username string) error {
 // UpdateTokens atomically replaces access + refresh tokens for username.
 // This is called after each OAuth token refresh to store the new rotating token.
 // Holding the exclusive lock across read→write prevents concurrent refresh races.
+//
+// An empty refreshToken keeps the stored refresh token: a token endpoint that
+// omits the field has not rotated it, and overwriting would destroy the
+// session.
 func (s *TokenStore) UpdateTokens(username, accessToken, refreshToken string, expiry time.Time) error {
 	return s.withLock(func(tf *tokenFile) error {
 		acc, ok := tf.Accounts[username]
@@ -199,7 +241,9 @@ func (s *TokenStore) UpdateTokens(username, accessToken, refreshToken string, ex
 			return fmt.Errorf("account %q not found in store", username)
 		}
 		acc.AccessToken = accessToken
-		acc.RefreshToken = refreshToken
+		if refreshToken != "" {
+			acc.RefreshToken = refreshToken
+		}
 		acc.Expiry = expiry
 		tf.Accounts[username] = acc
 		return nil
@@ -224,7 +268,13 @@ func (s *TokenStore) withLock(fn func(*tokenFile) error) error {
 
 	tf, err := s.Load()
 	if err != nil {
-		return err
+		if !errors.Is(err, ErrCorruptTokenStore) {
+			return err
+		}
+		// The token file is unreadable (truncated or corrupt). Start from an
+		// empty store so the write below repairs it, instead of locking the
+		// user out of `bb auth login` permanently.
+		tf = &tokenFile{Accounts: map[string]*Account{}}
 	}
 	if err := fn(tf); err != nil {
 		return err

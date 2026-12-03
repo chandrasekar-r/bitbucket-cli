@@ -28,7 +28,9 @@ func encodeJSON(t *testing.T, w http.ResponseWriter, v any) {
 
 func TestListWorkspaces(t *testing.T) {
 	client, _ := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/workspaces" {
+		// There is no /workspaces collection route in the Bitbucket Cloud
+		// API — the workspace list lives under /user/workspaces.
+		if r.URL.Path != "/user/workspaces" {
 			http.NotFound(w, r)
 			return
 		}

@@ -16,10 +16,7 @@ type Snippet struct {
 	SCM       string `json:"scm"` // "git" or "hg"
 	CreatedOn string `json:"created_on"`
 	UpdatedOn string `json:"updated_on"`
-	Owner     struct {
-		Username    string `json:"username"`
-		DisplayName string `json:"display_name"`
-	} `json:"owner"`
+	Owner     Account `json:"owner"`
 	Files map[string]struct {
 		Links struct {
 			Self Link `json:"self"`

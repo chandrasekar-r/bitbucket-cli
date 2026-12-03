@@ -177,17 +177,33 @@ The default HTTP method is GET, or POST if --field or --input is provided.`,
 	return cmd
 }
 
-// replacePlaceholders substitutes {workspace} and {repo} from git context.
+// replacePlaceholders substitutes {workspace} and {repo}.
+//
+// The values come from the BITBUCKET_WORKSPACE / BITBUCKET_REPO environment
+// variables first — `bb batch` sets them for each repository it runs the
+// command in — and fall back to the git remote of the current directory.
 func replacePlaceholders(endpoint string) string {
 	if !strings.Contains(endpoint, "{workspace}") && !strings.Contains(endpoint, "{repo}") {
 		return endpoint
 	}
-	ctx := gitcontext.FromRemote()
-	if ctx == nil {
-		return endpoint
+
+	workspace := os.Getenv("BITBUCKET_WORKSPACE")
+	repo := os.Getenv("BITBUCKET_REPO")
+
+	if workspace == "" || repo == "" {
+		ctx := gitcontext.FromRemote()
+		if ctx != nil {
+			if workspace == "" {
+				workspace = ctx.Workspace
+			}
+			if repo == "" {
+				repo = ctx.RepoSlug
+			}
+		}
 	}
-	endpoint = strings.ReplaceAll(endpoint, "{workspace}", ctx.Workspace)
-	endpoint = strings.ReplaceAll(endpoint, "{repo}", ctx.RepoSlug)
+
+	endpoint = strings.ReplaceAll(endpoint, "{workspace}", workspace)
+	endpoint = strings.ReplaceAll(endpoint, "{repo}", repo)
 	return endpoint
 }
 
@@ -231,6 +247,16 @@ func setNested(obj map[string]interface{}, keys []string, value string) {
 // doPaginated fetches all pages and outputs the concatenated values array.
 func doPaginated(httpClient *http.Client, baseURL, path, jqExpr string, w io.Writer, extraHeaders []string) error {
 	client := bbapi.New(httpClient, baseURL)
+	// The extra headers must survive every page request, not just the first.
+	if len(extraHeaders) > 0 {
+		client.Headers = make(map[string]string, len(extraHeaders))
+		for _, h := range extraHeaders {
+			parts := strings.SplitN(h, ":", 2)
+			if len(parts) == 2 {
+				client.Headers[strings.TrimSpace(parts[0])] = strings.TrimSpace(parts[1])
+			}
+		}
+	}
 	items, err := bbapi.PaginateAll(client, path, 0)
 	if err != nil {
 		return err

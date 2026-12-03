@@ -80,10 +80,10 @@ func (c *Client) ListRepos(workspace string, opts ListReposOptions) ([]Repositor
 	q := url.Values{"pagelen": {"100"}}
 	var filters []string
 	if opts.Language != "" {
-		filters = append(filters, fmt.Sprintf(`language="%s"`, opts.Language))
+		filters = append(filters, fmt.Sprintf(`language="%s"`, escapeFilterValue(opts.Language)))
 	}
 	if opts.Query != "" {
-		filters = append(filters, fmt.Sprintf(`name ~ "%s"`, opts.Query))
+		filters = append(filters, fmt.Sprintf(`name ~ "%s"`, escapeFilterValue(opts.Query)))
 	}
 	if len(filters) > 0 {
 		q.Set("q", strings.Join(filters, " AND "))

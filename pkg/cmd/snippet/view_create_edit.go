@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/chandrasekar-r/bitbucket-cli/pkg/api"
@@ -165,14 +165,22 @@ func newCmdEdit(f *cmdutil.Factory) *cobra.Command {
 				return err
 			}
 
-			// Write first file content to temp file for editing
-			var firstFile string
+			// Pick the file to edit deterministically: the snippet's files are
+			// a map, and ranging over one picks a different file on every
+			// run — the user could unknowingly edit one file and have it
+			// saved over another.
+			fileNames := make([]string, 0, len(s.Files))
 			for name := range s.Files {
-				firstFile = name
-				break
+				fileNames = append(fileNames, name)
 			}
-			if firstFile == "" {
+			sort.Strings(fileNames)
+			if len(fileNames) == 0 {
 				return fmt.Errorf("snippet has no files")
+			}
+			firstFile := fileNames[0]
+			if len(fileNames) > 1 {
+				fmt.Fprintf(f.IOStreams.Out, "Snippet has %d files; editing %q (others: %s)\n",
+					len(fileNames), firstFile, strings.Join(fileNames[1:], ", "))
 			}
 
 			// Fetch file content via the self link
@@ -203,12 +211,10 @@ func newCmdEdit(f *cmdutil.Factory) *cobra.Command {
 
 			// FINDING-001: split $EDITOR on whitespace so "code --wait" works correctly
 			// and prevents argument injection via EDITOR="/usr/bin/env bash -c payload".
-			parts := strings.Fields(editor)
-			editorArgs := append(parts[1:], tmpName)
-			editorCmd := exec.Command(parts[0], editorArgs...)
-			editorCmd.Stdin = os.Stdin
-			editorCmd.Stdout = os.Stdout
-			editorCmd.Stderr = os.Stderr
+			editorCmd, err := cmdutil.EditorCommand(editor, tmpName)
+			if err != nil {
+				return err
+			}
 			if err := editorCmd.Run(); err != nil {
 				return err
 			}

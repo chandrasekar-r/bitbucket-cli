@@ -29,6 +29,9 @@ func parsePRID(s string) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("invalid PR number %q", s)
 	}
+	if id <= 0 {
+		return 0, fmt.Errorf("invalid PR number %q: must be greater than zero", s)
+	}
 	return id, nil
 }
 

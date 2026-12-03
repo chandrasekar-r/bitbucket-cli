@@ -24,6 +24,9 @@ func NewCmdLogout(f *cmdutil.Factory) *cobra.Command {
 			if acc == nil {
 				return errors.New("not logged in")
 			}
+			// An account stored without a handle is filed under the empty
+			// name; resolve it first so the right account is removed.
+			_ = cmdutil.EnsureAccountUsername(f, store, acc)
 			if err := store.RemoveAccount(acc.Username); err != nil {
 				return fmt.Errorf("removing credentials: %w", err)
 			}

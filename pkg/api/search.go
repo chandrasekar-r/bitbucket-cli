@@ -41,7 +41,19 @@ func (c *Client) SearchCode(workspace, query string, limit int) ([]CodeSearchHit
 			"pagelen":      {"50"},
 		}.Encode(),
 	)
-	items, err := PaginateAll(c, path, limit)
+	// The limit counts returned matches, not API records: one record (a file)
+	// can expand into many matching lines, so paging stops as soon as enough
+	// hits have been collected.
+	var hits []CodeSearchHit
+	err := paginate(c, path, func(items []json.RawMessage) bool {
+		for _, raw := range items {
+			hits = append(hits, flattenCodeSearchItem(raw)...)
+			if limit > 0 && len(hits) >= limit {
+				return true
+			}
+		}
+		return false
+	})
 	if err != nil {
 		var httpErr *HTTPError
 		if errors.As(err, &httpErr) && httpErr.StatusCode == 404 {
@@ -50,9 +62,8 @@ func (c *Client) SearchCode(workspace, query string, limit int) ([]CodeSearchHit
 		return nil, fmt.Errorf("searching code: %w", err)
 	}
 
-	var hits []CodeSearchHit
-	for _, raw := range items {
-		hits = append(hits, flattenCodeSearchItem(raw)...)
+	if limit > 0 && len(hits) > limit {
+		hits = hits[:limit]
 	}
 	return hits, nil
 }

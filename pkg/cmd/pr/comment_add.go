@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"strings"
 
 	"github.com/chandrasekar-r/bitbucket-cli/pkg/api"
@@ -138,12 +137,10 @@ func openEditor() (string, error) {
 	f.Close()
 	defer os.Remove(fname)
 
-	parts := strings.Fields(editor)
-	editorArgs := append(parts[1:], fname)
-	cmd := exec.Command(parts[0], editorArgs...)
-	cmd.Stdin = os.Stdin
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
+	cmd, err := cmdutil.EditorCommand(editor, fname)
+	if err != nil {
+		return "", err
+	}
 	if err := cmd.Run(); err != nil {
 		return "", err
 	}

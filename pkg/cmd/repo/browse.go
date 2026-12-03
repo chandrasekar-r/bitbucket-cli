@@ -37,7 +37,7 @@ func newCmdBrowse(f *cmdutil.Factory) *cobra.Command {
 
 			repoURL := fmt.Sprintf("https://bitbucket.org/%s/%s", workspace, slug)
 			if branch != "" {
-				repoURL += "/src/" + branch
+				repoURL += "/src/" + browser.EscapePath(branch)
 			}
 
 			fmt.Fprintf(f.IOStreams.Out, "Opening %s\n", repoURL)

@@ -27,11 +27,14 @@ func newCmdUpdate(f *cmdutil.Factory) *cobra.Command {
 			}
 
 			input := api.ProjectUpdateInput{}
-			if name != "" {
-				input.Name = name
+			// The flags are checked with Changed(), not by value, so that an
+			// explicitly empty value ("--name ''") is sent as a clear instead
+			// of being mistaken for "flag not passed".
+			if cmd.Flags().Changed("name") {
+				input.Name = &name
 			}
 			if cmd.Flags().Changed("description") {
-				input.Description = description
+				input.Description = &description
 			}
 			switch {
 			case private:
@@ -42,7 +45,8 @@ func newCmdUpdate(f *cmdutil.Factory) *cobra.Command {
 				input.IsPrivate = &flt
 			}
 
-			if input.Name == "" && input.Description == "" && input.IsPrivate == nil {
+			if !cmd.Flags().Changed("name") && !cmd.Flags().Changed("description") &&
+				!cmd.Flags().Changed("public") && !cmd.Flags().Changed("private") {
 				return errors.New("nothing to update: pass --name, --description, --public, or --private")
 			}
 

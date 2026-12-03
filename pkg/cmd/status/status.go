@@ -2,6 +2,7 @@ package status
 
 import (
 	"fmt"
+	"sort"
 	"sync"
 	"time"
 
@@ -20,10 +21,10 @@ const pipelineFailureWindow = 24 * time.Hour
 
 // statusData holds the categorised data for JSON output.
 type statusData struct {
-	MyPRs            []prEntry            `json:"my_prs"`
-	ReviewPRs        []prEntry            `json:"review_prs"`
-	AssignedIssues   []issueEntry         `json:"assigned_issues"`
-	PipelineFailures []pipelineFailEntry  `json:"pipeline_failures"`
+	MyPRs            []prEntry           `json:"my_prs"`
+	ReviewPRs        []prEntry           `json:"review_prs"`
+	AssignedIssues   []issueEntry        `json:"assigned_issues"`
+	PipelineFailures []pipelineFailEntry `json:"pipeline_failures"`
 }
 
 // prEntry is a flattened PR record for display and JSON output.
@@ -113,12 +114,15 @@ func runStatus(f *cmdutil.Factory, jsonOpts *cmdutil.JSONOptions) error {
 
 	// 3. Fetch data concurrently across all repos, bounded by a semaphore.
 	var (
-		mu               sync.Mutex
-		wg               sync.WaitGroup
-		myPRs            []prEntry
-		reviewPRs        []prEntry
-		assignedIssues   []issueEntry
-		pipelineFailures []pipelineFailEntry
+		mu sync.Mutex
+		wg sync.WaitGroup
+		// The slices start empty rather than nil so that the JSON output
+		// is [] instead of null — `jq '.my_prs[]'` on an empty dashboard
+		// used to fail with "Cannot iterate over null".
+		myPRs            = []prEntry{}
+		reviewPRs        = []prEntry{}
+		assignedIssues   = []issueEntry{}
+		pipelineFailures = []pipelineFailEntry{}
 		fetchErrs        []error
 	)
 	sem := make(chan struct{}, statusConcurrency)
@@ -214,6 +218,33 @@ func runStatus(f *cmdutil.Factory, jsonOpts *cmdutil.JSONOptions) error {
 	for _, e := range fetchErrs {
 		fmt.Fprintf(f.IOStreams.ErrOut, "warning: %s\n", e)
 	}
+
+	// The entries are collected in goroutine completion order, which changes
+	// between runs. Sorting them keeps the table and the JSON output stable.
+	sort.Slice(myPRs, func(i, j int) bool {
+		if myPRs[i].Repo != myPRs[j].Repo {
+			return myPRs[i].Repo < myPRs[j].Repo
+		}
+		return myPRs[i].ID < myPRs[j].ID
+	})
+	sort.Slice(reviewPRs, func(i, j int) bool {
+		if reviewPRs[i].Repo != reviewPRs[j].Repo {
+			return reviewPRs[i].Repo < reviewPRs[j].Repo
+		}
+		return reviewPRs[i].ID < reviewPRs[j].ID
+	})
+	sort.Slice(assignedIssues, func(i, j int) bool {
+		if assignedIssues[i].Repo != assignedIssues[j].Repo {
+			return assignedIssues[i].Repo < assignedIssues[j].Repo
+		}
+		return assignedIssues[i].ID < assignedIssues[j].ID
+	})
+	sort.Slice(pipelineFailures, func(i, j int) bool {
+		if pipelineFailures[i].Repo != pipelineFailures[j].Repo {
+			return pipelineFailures[i].Repo < pipelineFailures[j].Repo
+		}
+		return pipelineFailures[i].BuildNumber > pipelineFailures[j].BuildNumber
+	})
 
 	data := statusData{
 		MyPRs:            myPRs,

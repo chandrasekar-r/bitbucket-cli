@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/chandrasekar-r/bitbucket-cli/pkg/api"
-	bbauth "github.com/chandrasekar-r/bitbucket-cli/pkg/auth"
 	"github.com/chandrasekar-r/bitbucket-cli/pkg/cmdutil"
 	"github.com/chandrasekar-r/bitbucket-cli/pkg/gitcontext"
 	"github.com/charmbracelet/huh"
@@ -35,39 +34,45 @@ func newCmdCreate(f *cmdutil.Factory) *cobra.Command {
 			}
 
 			// Detect current branch
-			currentBranch, _ := currentGitBranch()
+			currentBranch, err := currentGitBranch()
+			if err != nil {
+				return err
+			}
 
-			// Fork detection: compare remote workspace to authenticated workspace
+			// The pull request destination defaults to the repository in the
+			// current clone; a fork may target its upstream instead.
 			destWorkspace := ctx.Workspace
 			destSlug := ctx.RepoSlug
 			srcWorkspace := ctx.Workspace
 			srcSlug := ctx.RepoSlug
-
-			store := bbauth.NewTokenStore()
-			if acc, err := store.GetActive(); err == nil && acc != nil {
-				if acc.Username != "" && ctx.Workspace != acc.Username {
-					// Likely a fork — ask which destination
-					if f.IOStreams.IsStdoutTTY() {
-						var useUpstream bool
-						form := huh.NewForm(huh.NewGroup(
-							huh.NewConfirm().
-								Title(fmt.Sprintf("This appears to be a fork. Create PR in upstream %s/%s?",
-									ctx.Workspace, ctx.RepoSlug)).
-								Value(&useUpstream),
-						))
-						if ferr := form.Run(); ferr == nil && !useUpstream {
-							// PR within the fork
-							destWorkspace = acc.Username
-						}
-					}
-				}
-			}
 
 			httpClient, err := f.HttpClient()
 			if err != nil {
 				return err
 			}
 			client := api.New(httpClient, f.BaseURL)
+
+			// Fork detection: the upstream is the repository's parent, not
+			// the workspace of the clone. When the clone is a fork the user
+			// is asked where the pull request should be created — answering
+			// "yes" targets the upstream, "no" keeps it in the fork.
+			if repo, rerr := client.GetRepo(ctx.Workspace, ctx.RepoSlug); rerr == nil &&
+				repo.Parent != nil && repo.Parent.FullName != "" {
+				if f.IOStreams.IsStdoutTTY() {
+					upstreamWorkspace, upstreamSlug := splitFullName(repo.Parent.FullName, ctx.RepoSlug)
+					var useUpstream bool
+					form := huh.NewForm(huh.NewGroup(
+						huh.NewConfirm().
+							Title(fmt.Sprintf("This is a fork of %s. Create the pull request in the upstream repository?",
+								repo.Parent.FullName)).
+							Value(&useUpstream),
+					))
+					if ferr := form.Run(); ferr == nil && useUpstream {
+						destWorkspace = upstreamWorkspace
+						destSlug = upstreamSlug
+					}
+				}
+			}
 
 			// Default base branch from repo
 			if base == "" {
@@ -242,3 +247,12 @@ func loadPRTemplate() string {
 	return string(data)
 }
 
+// splitFullName splits a "workspace/slug" repository full name. When the
+// name has no slash the given fallback slug is used.
+func splitFullName(fullName, fallbackSlug string) (workspace, slug string) {
+	parts := strings.SplitN(fullName, "/", 2)
+	if len(parts) == 2 {
+		return parts[0], parts[1]
+	}
+	return parts[0], fallbackSlug
+}

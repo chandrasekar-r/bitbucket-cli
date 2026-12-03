@@ -45,7 +45,7 @@ func pageJSON(t *testing.T, values any) string {
 
 func TestWorkspaceList_Success(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/workspaces" {
+		if r.URL.Path != "/user/workspaces" {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 			http.Error(w, "not found", http.StatusNotFound)
 			return
@@ -73,7 +73,7 @@ func TestWorkspaceList_Success(t *testing.T) {
 
 func TestWorkspaceList_Empty(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/workspaces" {
+		if r.URL.Path != "/user/workspaces" {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 			http.Error(w, "not found", http.StatusNotFound)
 			return

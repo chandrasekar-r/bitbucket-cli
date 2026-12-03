@@ -53,7 +53,12 @@ func RefreshAccessToken(store *TokenStore, username string) error {
 
 		// Store new tokens atomically before releasing the lock
 		acc.AccessToken = newAccess
-		acc.RefreshToken = newRefresh
+		if newRefresh != "" {
+			// Bitbucket rotates the refresh token on every exchange. If the
+			// response omits one, the server did not rotate it — keep the
+			// token we already have instead of destroying the session.
+			acc.RefreshToken = newRefresh
+		}
 		acc.Expiry = expiry
 		tf.Accounts[username] = acc
 		return nil

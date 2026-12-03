@@ -6,6 +6,37 @@ All notable changes to `bb` are documented here. Dates are UTC. Versions follow 
 
 ## [Unreleased]
 
+### Security
+
+- **A `config.yaml` in the working directory no longer hijacks bb's settings.** `bb` used to search the current directory for `config.yaml`; any repository you happened to be standing in could therefore override bb's configuration. The per-repository override is now the explicitly named `.bb.yaml`, and it may only set `default_workspace` and `git_protocol` — it can no longer redirect API traffic (and with it your access token) to another host.
+- **The access token is no longer written into `.git/config` or into git's command line.** `bb repo clone` embedded the token in the clone URL, so git stored it in plaintext in the cloned repository's `.git/config` (which routinely gets committed or synced) and exposed it in `ps` output. Credentials are now supplied through `GIT_ASKPASS`.
+- **AppleScript notifications no longer break out of their string literal.** The escape helper did not escape backslashes, so a backslash before a quote could terminate the literal early and turn the rest of the text into executable AppleScript.
+- **`bb browse` no longer lets `cmd.exe` split the URL on Windows.** The URL was passed to `cmd /c start`, where an `&` in a branch name started a second command.
+
+### Fixed
+
+- **Account handles are read from Bitbucket's `nickname` field.** Bitbucket's account object has no `username` field, so every author, assignee, reporter and owner was rendered blank — and `bb status` classified *every* pull request as yours, because both sides of the comparison were empty. Existing token stores are backfilled automatically on the next `bb auth status`, `bb auth logout` or `bb auth switch`.
+- **`bb workspace list` and `bb auth login` use the real endpoint.** `/2.0/workspaces` does not exist and answered 404; the workspace list lives under `/2.0/user/workspaces`.
+- **`bb repo clone --ssh` and `bb repo create --clone` work.** The clone URL validator rejected Git's scp-like `git@host:path` syntax, so every SSH clone failed with `invalid clone URL`.
+- **A rate-limited request with a body is retried.** The request body was streamed through a pipe that could only be read once, so a 429 on a POST or PUT failed with `io: read/write on closed pipe` instead of being retried.
+- **`bb pr diff` reports failures instead of printing them.** A 404 response body was printed as if it were the diff, and the command exited successfully.
+- **`bb pr review --request-changes` no longer destroys your approval.** The approval was removed before the review body was validated, so a missing `--body` deleted the approval without posting a review. Removing an approval that does not exist is now tolerated.
+- **`bb pipeline list --branch` no longer hides runs.** The branch filter was applied after the `--limit` truncation, so a repository whose newest pipelines were on another branch reported no runs at all.
+- **`bb batch` reports failures.** Per-repository errors are now attached to their repository and the command exits non-zero when any repository failed. Note that per-repository errors moved from stderr to stdout, so they stay with their repository in the report — redirect them separately only if you relied on the old split. The `{repo}` placeholder is now resolved from `BITBUCKET_REPO`, which `bb batch` sets but nothing read.
+- **A refresh response without a refresh token no longer ends your session.** The stored refresh token was overwritten with an empty value, which made the next refresh impossible.
+- **A corrupt `tokens.json` no longer locks you out.** `bb auth login` now repairs the file instead of failing on every write.
+- **`bb auth logout` really logs you out.** It used to activate a randomly chosen remaining account.
+- **`bb auth token` refuses to print an expired token**, and `bb auth status` and `bb auth token` now recognise `BITBUCKET_USERNAME` / `BITBUCKET_TOKEN` instead of reporting "not logged in".
+- **`bb status --json` emits `[]` instead of `null`** for empty sections — `jq '.my_prs[]'` no longer fails — and its output order is now stable across runs.
+- **`bb webhook update` and `bb project update` can clear a field** with an explicitly empty value, and `bb project create --private=false` creates a public project.
+- **An alias can no longer shadow a built-in command**, and alias names keep their case between runs.
+- **`bb snippet edit` no longer edits a random file** of a multi-file snippet, and `$EDITOR` set to whitespace no longer panics.
+- **`bb pr create` no longer creates a pull request with an empty source branch**, and its fork prompt now names the actual upstream repository and acts on the answer correctly.
+- **`bb pr checkout` reports the fetch failure** instead of checking out a stale local branch.
+- **`bb pr merge --strategy` is validated**, and `bb pr view 0` is rejected instead of querying pull request 0.
+- **API filter values are escaped**, so a quote in a branch name or search term can no longer break or inject a filter term.
+- **Pagination stops on a repeating `next` link** instead of looping forever, API requests have a timeout, and `bb api --paginate` no longer drops `--header`.
+
 ---
 
 ## [2.2.1] — 2026-12-03

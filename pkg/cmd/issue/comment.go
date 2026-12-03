@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"strconv"
 	"strings"
 
@@ -83,12 +82,10 @@ func openEditorForComment() (string, error) {
 	f.Close()
 	defer os.Remove(fname)
 
-	parts := strings.Fields(editor)
-	editorArgs := append(parts[1:], fname)
-	editorCmd := exec.Command(parts[0], editorArgs...)
-	editorCmd.Stdin = os.Stdin
-	editorCmd.Stdout = os.Stdout
-	editorCmd.Stderr = os.Stderr
+	editorCmd, err := cmdutil.EditorCommand(editor, fname)
+	if err != nil {
+		return "", err
+	}
 	if err := editorCmd.Run(); err != nil {
 		return "", err
 	}

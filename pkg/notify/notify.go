@@ -41,16 +41,15 @@ func buildCommand(title, message, subtitle string) (string, []string) {
 	}
 }
 
-// escapeAS escapes double quotes for AppleScript strings.
+// escapeAS escapes a string for embedding in an AppleScript string literal.
+//
+// Backslashes must be escaped before quotes. AppleScript reads \" as an
+// escaped quote, so a literal backslash immediately before a quote would
+// otherwise swallow the quote's escape and let the string literal end early —
+// turning the rest of the text into executable AppleScript.
 func escapeAS(s string) string {
-	result := make([]byte, 0, len(s))
-	for i := 0; i < len(s); i++ {
-		if s[i] == '"' {
-			result = append(result, '\\')
-		}
-		result = append(result, s[i])
-	}
-	return string(result)
+	s = strings.ReplaceAll(s, `\`, `\\`)
+	return strings.ReplaceAll(s, `"`, `\"`)
 }
 
 // escapePS escapes single quotes for PowerShell single-quoted strings.

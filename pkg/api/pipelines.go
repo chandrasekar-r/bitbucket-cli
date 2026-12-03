@@ -88,6 +88,40 @@ func (c *Client) ListPipelines(workspace, slug string, limit int) ([]Pipeline, e
 	return pipelines, nil
 }
 
+// ListPipelinesByBranch returns pipeline runs, optionally restricted to a
+// branch.
+//
+// The branch filter is applied while paging, so the limit counts *matching*
+// runs. Filtering after the limit was applied would hide runs whenever the
+// newest pipelines in the repository belong to another branch.
+func (c *Client) ListPipelinesByBranch(workspace, slug, branch string, limit int) ([]Pipeline, error) {
+	path := fmt.Sprintf(
+		"/repositories/%s/%s/pipelines/?sort=-created_on&pagelen=50",
+		workspace, slug,
+	)
+	pipelines := make([]Pipeline, 0, 16)
+	err := paginate(c, path, func(items []json.RawMessage) bool {
+		for _, raw := range items {
+			var p Pipeline
+			if err := json.Unmarshal(raw, &p); err != nil || p.UUID == "" {
+				continue
+			}
+			if branch != "" && p.Target.RefName != branch {
+				continue
+			}
+			pipelines = append(pipelines, p)
+			if limit > 0 && len(pipelines) >= limit {
+				return true
+			}
+		}
+		return false
+	})
+	if err != nil {
+		return nil, fmt.Errorf("listing pipelines: %w", err)
+	}
+	return pipelines, nil
+}
+
 // GetPipeline fetches a single pipeline run by UUID.
 func (c *Client) GetPipeline(workspace, slug, uuid string) (*Pipeline, error) {
 	var p Pipeline

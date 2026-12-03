@@ -3,8 +3,6 @@ package configcmd
 import (
 	"fmt"
 	"os"
-	"os/exec"
-	"strings"
 
 	"github.com/chandrasekar-r/bitbucket-cli/pkg/cmdutil"
 	"github.com/chandrasekar-r/bitbucket-cli/pkg/config"
@@ -36,11 +34,10 @@ func newCmdEdit(f *cmdutil.Factory) *cobra.Command {
 			if editor == "" {
 				return fmt.Errorf("$EDITOR is not set")
 			}
-			parts := strings.Fields(editor)
-			editCmd := exec.Command(parts[0], append(parts[1:], path)...)
-			editCmd.Stdin = os.Stdin
-			editCmd.Stdout = os.Stdout
-			editCmd.Stderr = os.Stderr
+			editCmd, err := cmdutil.EditorCommand(editor, path)
+			if err != nil {
+				return err
+			}
 			if err := editCmd.Run(); err != nil {
 				return err
 			}

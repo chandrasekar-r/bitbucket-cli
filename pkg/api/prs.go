@@ -16,10 +16,7 @@ type PullRequest struct {
 	CreatedOn   string `json:"created_on"`
 	UpdatedOn   string `json:"updated_on"`
 	CloseSourceBranch bool `json:"close_source_branch"`
-	Author      struct {
-		DisplayName string `json:"display_name"`
-		Username    string `json:"username"`
-	} `json:"author"`
+	Author      Account `json:"author"`
 	Source struct {
 		Branch     struct{ Name string `json:"name"` } `json:"branch"`
 		Commit     struct{ Hash string `json:"hash"` } `json:"commit"`
@@ -29,17 +26,11 @@ type PullRequest struct {
 		Branch     struct{ Name string `json:"name"` }     `json:"branch"`
 		Repository *Repository `json:"repository"`
 	} `json:"destination"`
-	Reviewers []struct {
-		DisplayName string `json:"display_name"`
-		Username    string `json:"username"`
-	} `json:"reviewers"`
+	Reviewers []Account `json:"reviewers"`
 	Participants []struct {
-		User struct {
-			DisplayName string `json:"display_name"`
-			Username    string `json:"username"`
-		} `json:"user"`
-		Role     string `json:"role"`
-		Approved bool   `json:"approved"`
+		User     Account `json:"user"`
+		Role     string  `json:"role"`
+		Approved bool    `json:"approved"`
 	} `json:"participants"`
 	Links struct {
 		HTML Link `json:"html"`
@@ -113,7 +104,7 @@ func (c *Client) ListPRs(workspace, slug string, opts ListPRsOptions) ([]PullReq
 // ListPRsForBranch returns PRs that have the given branch as source.
 // state filters by PR state; empty string means MERGED and DECLINED (all terminal states).
 func (c *Client) ListPRsForBranch(workspace, slug, branch, state string) ([]PullRequest, error) {
-	q := fmt.Sprintf(`source.branch.name="%s"`, branch)
+	q := fmt.Sprintf(`source.branch.name="%s"`, escapeFilterValue(branch))
 	path := fmt.Sprintf("/repositories/%s/%s/pullrequests?q=%s&pagelen=50",
 		workspace, slug, url.QueryEscape(q))
 	if state != "" {
@@ -377,6 +368,12 @@ func (c *Client) GetPRDiff(workspace, slug string, id int) (string, error) {
 		return "", fmt.Errorf("getting PR diff: %w", err)
 	}
 	defer resp.Body.Close()
+	// The diff endpoint answers with a JSON error envelope on failure.
+	// Without this check the error body would be printed as if it were the
+	// diff, and the command would exit successfully.
+	if err := checkStatus(resp); err != nil {
+		return "", fmt.Errorf("getting PR diff: %w", err)
+	}
 	data, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return "", err

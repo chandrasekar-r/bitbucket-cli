@@ -32,9 +32,12 @@ type ProjectCreateInput struct {
 // "don't change". For IsPrivate we use *bool so false is distinguishable
 // from "unset".
 type ProjectUpdateInput struct {
-	Name        string `json:"name,omitempty"`
-	Description string `json:"description,omitempty"`
-	IsPrivate   *bool  `json:"is_private,omitempty"`
+	// Name and Description are pointers so that an explicitly empty value can
+	// clear the field — with omitempty on a plain string an empty value would
+	// be dropped and the field could never be unset.
+	Name        *string `json:"name,omitempty"`
+	Description *string `json:"description,omitempty"`
+	IsPrivate   *bool   `json:"is_private,omitempty"`
 }
 
 // ListProjects returns all projects in a workspace.

@@ -17,11 +17,8 @@ type Branch struct {
 		Date    string `json:"date"`
 		Message string `json:"message"`
 		Author  struct {
-			User struct {
-				DisplayName string `json:"display_name"`
-				Username    string `json:"username"`
-			} `json:"user"`
-			Raw string `json:"raw"`
+			User Account `json:"user"`
+			Raw  string  `json:"raw"`
 		} `json:"author"`
 	} `json:"target"`
 }

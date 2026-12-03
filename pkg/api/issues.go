@@ -16,14 +16,8 @@ type Issue struct {
 	State    string `json:"status"` // new, open, resolved, on hold, invalid, duplicate, wontfix, closed
 	Kind     string `json:"kind"`   // bug, enhancement, proposal, task
 	Priority string `json:"priority"` // trivial, minor, major, critical, blocker
-	Assignee *struct {
-		DisplayName string `json:"display_name"`
-		Username    string `json:"username"`
-	} `json:"assignee"`
-	Reporter struct {
-		DisplayName string `json:"display_name"`
-		Username    string `json:"username"`
-	} `json:"reporter"`
+	Assignee *Account `json:"assignee"`
+	Reporter Account   `json:"reporter"`
 	CreatedOn  string `json:"created_on"`
 	UpdatedOn  string `json:"updated_on"`
 	CommentCount int   `json:"comment_count"`
@@ -39,10 +33,7 @@ type IssueComment struct {
 		Raw string `json:"raw"`
 	} `json:"content"`
 	CreatedOn string `json:"created_on"`
-	Author    struct {
-		DisplayName string `json:"display_name"`
-		Username    string `json:"username"`
-	} `json:"author"`
+	Author    Account `json:"author"`
 }
 
 // CreateIssueOptions holds parameters for creating a new issue.
@@ -65,12 +56,16 @@ type ListIssuesOptions struct {
 func (c *Client) ListIssues(workspace, slug string, opts ListIssuesOptions) ([]Issue, error) {
 	filter := ""
 	if opts.State != "" {
-		filter = fmt.Sprintf(`status="%s"`, opts.State)
+		filter = fmt.Sprintf(`status="%s"`, escapeFilterValue(opts.State))
 	} else {
-		filter = `status="new" OR status="open"`
+		// The OR group must be parenthesised: Bitbucket's filter grammar
+		// binds AND tighter than OR, so "status=.. OR status=.. AND
+		// assignee=.." would match every issue in the first state and
+		// ignore the assignee.
+		filter = `(status="new" OR status="open")`
 	}
 	if opts.Assignee != "" {
-		filter += fmt.Sprintf(` AND assignee.nickname="%s"`, opts.Assignee)
+		filter += fmt.Sprintf(` AND assignee.nickname="%s"`, escapeFilterValue(opts.Assignee))
 	}
 	q := "?pagelen=50&q=" + url.QueryEscape(filter)
 	path := fmt.Sprintf("/repositories/%s/%s/issues%s", workspace, slug, q)

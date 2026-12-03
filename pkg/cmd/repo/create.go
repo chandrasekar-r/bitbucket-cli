@@ -100,18 +100,23 @@ func newCmdCreate(f *cmdutil.Factory) *cobra.Command {
 				_ = form.Run()
 			}
 
-			if clone || (f.IOStreams.IsStdoutTTY() && clone) {
+			if clone && !noClone {
 				cloneURL := r.CloneURL("https")
 				if cloneURL == "" {
 					fmt.Fprintln(f.IOStreams.ErrOut, "Could not determine clone URL")
 					return nil
 				}
-				cloneURL, err = bbauth.InjectCloneAuth(cloneURL)
-				if err != nil {
+				// FINDING-003: validate the scheme before handing the URL to git
+				if err := validateCloneURL(cloneURL); err != nil {
 					return err
 				}
 				fmt.Fprintf(f.IOStreams.Out, "Cloning into %s...\n", name)
 				gitCmd := exec.Command("git", "clone", "--", cloneURL)
+				cleanup, err := bbauth.PrepareGitClone(gitCmd)
+				if err != nil {
+					return err
+				}
+				defer cleanup()
 				gitCmd.Stdout = os.Stdout
 				gitCmd.Stderr = os.Stderr
 				if err := gitCmd.Run(); err != nil {

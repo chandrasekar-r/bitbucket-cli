@@ -9,10 +9,21 @@ import (
 
 // KnownCommands is the allowlist of top-level bb subcommands aliases may expand to.
 var KnownCommands = []string{
-	"api", "auth", "batch", "branch", "browse", "completion", "config",
-	"deploy-key", "extension", "ext", "issue", "pipeline", "pr", "project",
-	"repo", "runner", "search", "snippet", "ssh-key", "status", "variable",
-	"version", "webhook", "workspace",
+	"alias", "api", "auth", "batch", "branch", "browse", "completion", "config",
+	"deploy-key", "deploy-keys", "extension", "ext", "issue", "pipeline", "pr",
+	"project", "projects", "proj", "repo", "runner", "runners", "search",
+	"snippet", "ssh-key", "ssh-keys", "status", "variable", "version", "webhook",
+	"webhooks", "hook", "hooks", "workspace",
+}
+
+// IsKnownCommand reports whether name is a top-level bb command.
+func IsKnownCommand(name string) bool {
+	for _, cmd := range KnownCommands {
+		if name == cmd {
+			return true
+		}
+	}
+	return false
 }
 
 // ValidateExpansion ensures an alias expansion starts with a known bb subcommand.

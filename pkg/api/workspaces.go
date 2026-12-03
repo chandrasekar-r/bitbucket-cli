@@ -19,11 +19,7 @@ type Workspace struct {
 
 // WorkspaceMember represents a member of a workspace.
 type WorkspaceMember struct {
-	User struct {
-		Username    string `json:"username"`
-		DisplayName string `json:"display_name"`
-		UUID        string `json:"uuid"`
-	} `json:"user"`
+	User Account `json:"user"`
 	Permission string `json:"permission"`
 }
 
@@ -33,15 +29,29 @@ type Link struct {
 }
 
 // ListWorkspaces returns all workspaces accessible to the authenticated user.
+//
+// The endpoint is /user/workspaces — there is no /workspaces collection
+// route in the Bitbucket Cloud API.
 func (c *Client) ListWorkspaces(limit int) ([]Workspace, error) {
-	items, err := PaginateAll(c, "/workspaces?pagelen=100", limit)
+	items, err := PaginateAll(c, "/user/workspaces?pagelen=100", limit)
 	if err != nil {
 		return nil, fmt.Errorf("listing workspaces: %w", err)
 	}
 	workspaces := make([]Workspace, 0, len(items))
 	for _, raw := range items {
-		var ws Workspace
-		if err := json.Unmarshal(raw, &ws); err == nil && ws.Slug != "" {
+		var entry workspaceEntry
+		if err := json.Unmarshal(raw, &entry); err != nil {
+			continue
+		}
+		ws := Workspace{
+			Slug: entry.Slug,
+			Name: entry.Name,
+		}
+		if ws.Slug == "" {
+			ws.Slug = entry.Workspace.Slug
+			ws.Name = entry.Workspace.Name
+		}
+		if ws.Slug != "" {
 			workspaces = append(workspaces, ws)
 		}
 	}

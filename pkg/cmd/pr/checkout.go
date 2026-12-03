@@ -44,7 +44,12 @@ func newCmdCheckout(f *cmdutil.Factory) *cobra.Command {
 			fetchCmd := exec.Command("git", "fetch", "origin", "--", branch+":"+branch)
 			fetchCmd.Stdout = os.Stdout
 			fetchCmd.Stderr = os.Stderr
-			_ = fetchCmd.Run()
+			if err := fetchCmd.Run(); err != nil {
+				// The fetch error is the real cause: continuing would check
+				// out a stale local branch of the same name, or report a
+				// confusing "pathspec did not match" error instead.
+				return fmt.Errorf("git fetch origin %q failed: %w", branch, err)
+			}
 
 			checkoutCmd := exec.Command("git", "checkout", "--", branch)
 			checkoutCmd.Stdout = os.Stdout

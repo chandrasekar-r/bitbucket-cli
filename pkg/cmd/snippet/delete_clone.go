@@ -105,12 +105,13 @@ func newCmdClone(f *cmdutil.Factory) *cobra.Command {
 			if err := validateSnippetCloneURL(cloneURL); err != nil {
 				return err
 			}
-			cloneURL, err = bbauth.InjectCloneAuth(cloneURL)
+			fmt.Fprintf(f.IOStreams.Out, "Cloning snippet %s...\n", id)
+			gitCmd := exec.Command("git", "clone", "--", cloneURL)
+			cleanup, err := bbauth.PrepareGitClone(gitCmd)
 			if err != nil {
 				return err
 			}
-			fmt.Fprintf(f.IOStreams.Out, "Cloning snippet %s...\n", id)
-			gitCmd := exec.Command("git", "clone", "--", cloneURL)
+			defer cleanup()
 			gitCmd.Stdout = os.Stdout
 			gitCmd.Stderr = os.Stderr
 			return gitCmd.Run()

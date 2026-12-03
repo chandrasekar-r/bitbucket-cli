@@ -5,17 +5,18 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"time"
 
 	"github.com/chandrasekar-r/bitbucket-cli/pkg/alias"
 	"github.com/chandrasekar-r/bitbucket-cli/pkg/api"
 	bbauth "github.com/chandrasekar-r/bitbucket-cli/pkg/auth"
 	aliascmd "github.com/chandrasekar-r/bitbucket-cli/pkg/cmd/alias"
 	apicmd "github.com/chandrasekar-r/bitbucket-cli/pkg/cmd/api"
+	authcmd "github.com/chandrasekar-r/bitbucket-cli/pkg/cmd/auth"
 	batchcmd "github.com/chandrasekar-r/bitbucket-cli/pkg/cmd/batch"
+	branchcmd "github.com/chandrasekar-r/bitbucket-cli/pkg/cmd/branch"
 	browsecmd "github.com/chandrasekar-r/bitbucket-cli/pkg/cmd/browse"
 	"github.com/chandrasekar-r/bitbucket-cli/pkg/cmd/completion"
-	authcmd "github.com/chandrasekar-r/bitbucket-cli/pkg/cmd/auth"
-	branchcmd "github.com/chandrasekar-r/bitbucket-cli/pkg/cmd/branch"
 	configcmd "github.com/chandrasekar-r/bitbucket-cli/pkg/cmd/config"
 	deploykeycmd "github.com/chandrasekar-r/bitbucket-cli/pkg/cmd/deploy_key"
 	extcmd "github.com/chandrasekar-r/bitbucket-cli/pkg/cmd/extension"
@@ -26,8 +27,8 @@ import (
 	repocmd "github.com/chandrasekar-r/bitbucket-cli/pkg/cmd/repo"
 	runnercmd "github.com/chandrasekar-r/bitbucket-cli/pkg/cmd/runner"
 	searchcmd "github.com/chandrasekar-r/bitbucket-cli/pkg/cmd/search"
-	sshkeycmd "github.com/chandrasekar-r/bitbucket-cli/pkg/cmd/ssh_key"
 	snippetcmd "github.com/chandrasekar-r/bitbucket-cli/pkg/cmd/snippet"
+	sshkeycmd "github.com/chandrasekar-r/bitbucket-cli/pkg/cmd/ssh_key"
 	statuscmd "github.com/chandrasekar-r/bitbucket-cli/pkg/cmd/status"
 	variablecmd "github.com/chandrasekar-r/bitbucket-cli/pkg/cmd/variable"
 	versioncmd "github.com/chandrasekar-r/bitbucket-cli/pkg/cmd/version"
@@ -41,6 +42,11 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
+
+// apiRequestTimeout bounds a single API request. Without it a server that
+// accepts the connection but never answers leaves the command hanging
+// forever — net/http has no default response-header timeout.
+const apiRequestTimeout = 120 * time.Second
 
 // NewCmdRoot builds the root cobra.Command and wires up the Factory.
 // All subcommands are registered here.
@@ -107,6 +113,7 @@ func NewCmdRoot() (*cobra.Command, *cmdutil.Factory) {
 		envToken := os.Getenv("BITBUCKET_TOKEN")
 		if envUsername != "" && envToken != "" {
 			return &http.Client{
+				Timeout: apiRequestTimeout,
 				Transport: api.NewRetryTransport(&api.TokenTransport{
 					Username: envUsername,
 					Token:    envToken,
@@ -119,7 +126,7 @@ func NewCmdRoot() (*cobra.Command, *cmdutil.Factory) {
 		acc, err := store.GetActive()
 		if err != nil || acc == nil {
 			// Not authenticated — return bare client; commands that need auth will fail with clear errors
-			return &http.Client{Transport: api.NewRetryTransport(nil)}, nil
+			return &http.Client{Timeout: apiRequestTimeout, Transport: api.NewRetryTransport(nil)}, nil
 		}
 
 		// Refresh expired OAuth tokens (transparent to the caller)
@@ -139,11 +146,11 @@ func NewCmdRoot() (*cobra.Command, *cmdutil.Factory) {
 		} else {
 			transport = &bearerTransport{token: acc.AccessToken}
 		}
-		return &http.Client{Transport: api.NewRetryTransport(transport)}, nil
+		return &http.Client{Timeout: apiRequestTimeout, Transport: api.NewRetryTransport(transport)}, nil
 	}
 
 	f := &cmdutil.Factory{
-		IOStreams:   ios,
+		IOStreams:  ios,
 		HttpClient: buildHTTPClient,
 		Config:     getConfig,
 		BaseURL:    api.DefaultBaseURL,
@@ -164,6 +171,14 @@ Start with: bb auth login`,
 			ios.SetNoTTY(noTTY)
 			if err := viper.BindPFlags(cmd.Flags()); err != nil {
 				return fmt.Errorf("binding flags: %w", err)
+			}
+			// Honour the api_base_url config key (`bb config set api_base_url …`).
+			// Without this the key is accepted but silently ignored, because
+			// the factory was built with the built-in default.
+			if cfg, err := getConfig(); err == nil {
+				if u := cfg.APIBaseURL(); u != "" {
+					f.BaseURL = u
+				}
 			}
 			return nil
 		},

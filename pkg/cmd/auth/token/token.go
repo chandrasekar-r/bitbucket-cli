@@ -23,6 +23,14 @@ Useful for scripting and tooling that needs the token directly:
   curl -H "Authorization: Bearer $BB_TOKEN" https://api.bitbucket.org/2.0/user`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			// Environment credentials win over stored ones, so report them
+			// first — otherwise a CI script would get "not authenticated"
+			// for a session that works for every other command.
+			if envAcc := bbauth.EnvAccount(); envAcc != nil {
+				fmt.Fprintln(f.IOStreams.Out, envAcc.AccessToken)
+				return nil
+			}
+
 			store := bbauth.NewTokenStore()
 			acc, err := store.GetActive()
 			if err != nil {
@@ -33,15 +41,23 @@ Useful for scripting and tooling that needs the token directly:
 			}
 
 			// Refresh if expired
-			if acc.IsExpired() && acc.RefreshToken != "" {
+			if acc.IsExpired() {
+				if acc.RefreshToken == "" {
+					return errors.New("token expired and cannot be refreshed. Run: bb auth login")
+				}
 				if rfErr := bbauth.RefreshAccessToken(store, acc.Username); rfErr != nil {
 					return fmt.Errorf("session expired: %w\nRun: bb auth login", rfErr)
 				}
-				// Reload after refresh
-				acc, err = store.GetActive()
+				// Reload the account that was refreshed — the active account
+				// may have changed while the refresh was in flight.
+				acc, err = store.GetAccount(acc.Username)
 				if err != nil || acc == nil {
 					return errors.New("could not retrieve refreshed token. Run: bb auth login")
 				}
+			}
+
+			if acc.IsExpired() {
+				return errors.New("token expired and cannot be refreshed. Run: bb auth login")
 			}
 
 			fmt.Fprintln(f.IOStreams.Out, acc.AccessToken)

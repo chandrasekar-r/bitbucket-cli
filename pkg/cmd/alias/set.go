@@ -20,6 +20,12 @@ func newCmdSet(f *cmdutil.Factory) *cobra.Command {
 			if name == "" {
 				return fmt.Errorf("alias name cannot be empty")
 			}
+			// Aliases are expanded before cobra parses the command line, so an
+			// alias named after a builtin would silently take that command
+			// over for every invocation.
+			if alias.IsKnownCommand(name) {
+				return fmt.Errorf("alias name %q conflicts with a built-in bb command", name)
+			}
 			if err := alias.ValidateExpansion(expansion); err != nil {
 				return err
 			}

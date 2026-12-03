@@ -69,7 +69,16 @@ func newCmdCreate(f *cmdutil.Factory) *cobra.Command {
 				return errors.New("--key and --name are required")
 			}
 
-			isPrivate := !public
+			// The default is a private project, but an explicit
+			// --private=false has to create a public one — the flag value
+			// alone cannot tell the two apart.
+			isPrivate := true
+			switch {
+			case public:
+				isPrivate = false
+			case cmd.Flags().Changed("private"):
+				isPrivate = private
+			}
 
 			workspace, err := f.Workspace()
 			if err != nil {

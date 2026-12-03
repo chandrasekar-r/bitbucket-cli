@@ -70,11 +70,11 @@ func TestCreateRepoHook_PostsExpectedBody(t *testing.T) {
 		if err := json.Unmarshal(body, &in); err != nil {
 			t.Fatalf("decode body: %v", err)
 		}
-		if in.URL != "https://example.com/hook" {
-			t.Errorf("url: got %q", in.URL)
+		if in.URL == nil || *in.URL != "https://example.com/hook" {
+			t.Errorf("url: got %v", in.URL)
 		}
-		if in.Description != "ci" {
-			t.Errorf("description: got %q", in.Description)
+		if in.Description == nil || *in.Description != "ci" {
+			t.Errorf("description: got %v", in.Description)
 		}
 		if len(in.Events) != 2 || in.Events[0] != "repo:push" {
 			t.Errorf("events: got %v", in.Events)
@@ -93,9 +93,11 @@ func TestCreateRepoHook_PostsExpectedBody(t *testing.T) {
 	}))
 
 	active := true
+	hookURL := "https://example.com/hook"
+	hookDesc := "ci"
 	h, err := client.CreateRepoHook("ws", "repo", api.WebhookInput{
-		URL:         "https://example.com/hook",
-		Description: "ci",
+		URL:         &hookURL,
+		Description: &hookDesc,
 		Events:      []string{"repo:push", "pullrequest:created"},
 		Active:      &active,
 	})

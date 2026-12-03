@@ -24,6 +24,14 @@ Only accounts already authenticated via 'bb auth login' can be selected.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			store := bbauth.NewTokenStore()
+
+			// An account stored before bb learned to read the account handle
+			// has no name at all; resolve it so the account can be listed
+			// and switched to.
+			if acc, aerr := store.GetActive(); aerr == nil && acc != nil {
+				_ = cmdutil.EnsureAccountUsername(f, store, acc)
+			}
+
 			usernames, active, err := store.ListAccounts()
 			if err != nil {
 				return err
