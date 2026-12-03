@@ -6,6 +6,10 @@ All notable changes to `bb` are documented here. Dates are UTC. Versions follow 
 
 ## [Unreleased]
 
+---
+
+## [2.2.2] — 2026-12-03
+
 ### Security
 
 - **A `config.yaml` in the working directory no longer hijacks bb's settings.** `bb` used to search the current directory for `config.yaml`; any repository you happened to be standing in could therefore override bb's configuration. The per-repository override is now the explicitly named `.bb.yaml`, and it may only set `default_workspace` and `git_protocol` — it can no longer redirect API traffic (and with it your access token) to another host.

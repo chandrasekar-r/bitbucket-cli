@@ -489,6 +489,18 @@ BB_OAUTH_CLIENT_ID=dev make release-dry-run
 
 ## Changelog
 
+### v2.2.2 (2026-12-03)
+
+**38 bug fixes across auth, API, config and the command layer.**
+
+The two that hit hardest: Bitbucket's account object has no `username` field (the handle lives in `nickname`), so every author, assignee and owner was blank — and `bb status` classified *every* pull request as yours. And `/2.0/workspaces` does not exist, so `bb workspace list` always failed.
+
+Also fixed: the access token is no longer written into `.git/config` or `ps` output during a clone, a `config.yaml` in your working directory can no longer hijack bb's settings, `bb repo clone --ssh` works, `bb pr review --request-changes` no longer destroys your approval before posting the review, and a rate-limited write is retried instead of failing with `io: read/write on closed pipe`.
+
+See [CHANGELOG.md](CHANGELOG.md) for full details.
+
+---
+
 ### v2.2.1 (2026-12-03)
 
 **Bitbucket Cloud moved Git over SSH to `ssh.bitbucket.org`.**
